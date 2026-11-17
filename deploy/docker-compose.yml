@@ -1,0 +1,23 @@
+services:
+  policy:
+    build:
+      context: ..
+    image: emby-policy-proxy:local
+    volumes:
+      - ./policy.yaml:/etc/policy/policy.yaml:ro
+      - policy_state:/var/lib/policy
+    ports:
+      # 8080 is the WAN path: keep it reachable by Caddy only.
+      - "${POLICY_PROXY_BIND:-127.0.0.1}:8080:8080"
+      # Test listener and admin: bind to the NAS LAN address, never a public one.
+      - "${POLICY_LAN_BIND:-127.0.0.1}:8081:8081"
+      - "${POLICY_LAN_BIND:-127.0.0.1}:9090:9090"
+    healthcheck:
+      test: ["CMD", "/policy-proxy", "-healthcheck", "http://127.0.0.1:9090/healthz"]
+      interval: 10s
+      timeout: 4s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  policy_state: {}

@@ -1,0 +1,6 @@
+.cache/
+bin/
+captures/
+testdata/media/
+deploy/policy.yaml
+deploy/.env

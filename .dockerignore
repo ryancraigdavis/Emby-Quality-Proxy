@@ -1,0 +1,9 @@
+.git
+.cache
+bin
+captures
+artifacts
+docs
+deploy
+fixtures
+testdata

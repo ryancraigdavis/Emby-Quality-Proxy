@@ -1,0 +1,23 @@
+version: 1
+
+listen:
+  proxy: ":8080"   # Caddy forwards WAN traffic here
+  test: ":8081"    # LAN-only listener for testing from home; remove to disable
+  admin: ":9090"   # LAN-only: /healthz
+
+emby:
+  url: http://192.168.1.10:8096
+
+network:
+  # Peers allowed to supply X-Forwarded-For. Must cover the address Caddy connects from:
+  # the Docker bridge gateway if Caddy runs on the host, or Caddy's container subnet.
+  trusted_proxies:
+    - 172.16.0.0/12
+
+capture:
+  enabled: false
+  dir: /var/lib/policy/captures
+  max_body_bytes: 5242880
+
+logging:
+  level: info      # debug also logs HLS segments and non-media requests
