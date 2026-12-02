@@ -6,7 +6,7 @@ emby.example.com {
 	@playbackinfo path_regexp (?i)^/(emby/)?items/[^/]+/playbackinfo$
 
 	# First healthy upstream wins: the policy app normally, Emby itself if the app is down.
-	reverse_proxy @playbackinfo NAS_LAN_IP:8080 NAS_LAN_IP:8096 {
+	reverse_proxy @playbackinfo NAS_LAN_IP:8768 NAS_LAN_IP:8096 {
 		lb_policy first
 		lb_try_duration 3s
 		health_uri /emby/System/Ping

@@ -12,6 +12,27 @@ play. Caddy routes only that request through this app. The app edits the claim a
 The app also reads Emby's answer and withdraws direct play if Emby still offers it for blocked
 media. Video, images and websockets never pass through the app.
 
+## Players that fetch the file themselves (Kodi, SenPlayer)
+
+Some players never ask Emby what to play, or ignore the answer, and request the original file.
+For these the app works differently, and the player must use the app as its server address
+(`http://NAS_LAN_IP:8768`), not the public hostname, so that its file requests reach the app.
+
+When such a player requests a file, the app asks Emby about it on the player's behalf. If the
+video is blocked for that player, the app answers with a redirect to an HLS transcode that Emby
+prepares (H.264 video, the default audio track, text subtitles as WebVTT). Other files are sent
+as usual. The log line is `file request decision`.
+
+What a substituted stream keeps and loses:
+
+- Kept (checked with ffmpeg as the player): duration, seeking, the default audio track, text
+  subtitles.
+- Lost (checked): every audio track except the default one.
+- Expected to be lost (not checked): image-based subtitles (PGS, VobSub) and chapters.
+
+File requests carry only a device id, so allow-list these players with `device_id`. The id is
+in the `identity` part of the log line.
+
 ## Rules
 
 `defaults` apply to every player. Each entry under `players` is an exception: the first entry

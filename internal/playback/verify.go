@@ -78,3 +78,27 @@ func bitDepth(video map[string]any) int {
 	depth, _ := number.Int64()
 	return int(depth)
 }
+
+// Blocked reports why a media source may not be played directly ("" when it may) together
+// with the transcode URL Emby offers for it. An empty mediaSourceID means the first source.
+func Blocked(response map[string]any, mediaSourceID string, caps policy.Capabilities) (reason, transcodingURL string) {
+	source := findSource(response, mediaSourceID)
+	transcodingURL, _ = source["TranscodingUrl"].(string)
+	return violation(videoStream(source), caps), transcodingURL
+}
+
+func findSource(response map[string]any, id string) map[string]any {
+	sources, _ := response["MediaSources"].([]any)
+	for _, s := range sources {
+		source, ok := s.(map[string]any)
+		if ok && (id == "" || source["Id"] == id) {
+			return source
+		}
+	}
+	return nil
+}
+
+// DecodeObject parses a JSON object, keeping numbers exactly as written.
+func DecodeObject(data []byte) (map[string]any, bool) {
+	return decodeObject(data)
+}

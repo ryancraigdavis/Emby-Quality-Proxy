@@ -19,6 +19,7 @@ import (
 	"emby-policy-proxy/internal/playback"
 	"emby-policy-proxy/internal/policy"
 	"emby-policy-proxy/internal/proxy"
+	"emby-policy-proxy/internal/substitute"
 )
 
 const shutdownGrace = 10 * time.Second
@@ -92,13 +93,11 @@ func buildServers(cfg config.Config, logger *slog.Logger) ([]*http.Server, error
 // clients reach it directly, so it must never trust forwarding headers.
 func pipeline(cfg config.Config, logger *slog.Logger, upstream *url.URL, resolver proxy.Resolver, listener string) http.Handler {
 	forwarder := proxy.NewForwarder(proxy.Options{Upstream: upstream, Resolver: resolver, Logger: logger})
-	rules := &playback.Handler{
-		Policy:  policy.New(cfg),
-		Enforce: cfg.Mode == config.ModeEnforce,
-		MaxBody: cfg.Capture.MaxBodyBytes,
-		Logger:  logger,
-	}
-	return proxy.Chain(withCapture(cfg, logger, rules.Middleware(forwarder)), proxy.Recover(logger), proxy.AccessLog(logger, resolver, listener))
+	enforce := cfg.Mode == config.ModeEnforce
+	rules := &playback.Handler{Policy: policy.New(cfg), Enforce: enforce, MaxBody: cfg.Capture.MaxBodyBytes, Logger: logger}
+	files := &substitute.Handler{Policy: policy.New(cfg), Enforce: enforce, Logger: logger, Now: time.Now}
+	handler := rules.Middleware(files.Middleware(forwarder))
+	return proxy.Chain(withCapture(cfg, logger, handler), proxy.Recover(logger), proxy.AccessLog(logger, resolver, listener))
 }
 
 func withCapture(cfg config.Config, logger *slog.Logger, next http.Handler) http.Handler {

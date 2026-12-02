@@ -8,7 +8,7 @@ services:
     volumes:
       - /mnt/main_storage/emby-quality-proxy/policy.yaml:/etc/policy/policy.yaml:ro
     ports:
-      - "8080:8080"
+      - "8768:8080"
     healthcheck:
       test: ["CMD", "/policy-proxy", "-healthcheck", "http://127.0.0.1:9090/healthz"]
       interval: 10s

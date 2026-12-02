@@ -15,9 +15,10 @@ defaults:
 # Match on client, device_name, device_id or user_id. A plain string must equal the whole
 # value (ignoring case); /text/ is a regular expression, /text/i ignores case.
 # The values each player reports are on Emby's Devices page and in this app's log.
+# Kodi and other players that fetch files directly only send a device id: match on device_id.
 players:
-  - name: am9pro
-    match: { device_name: "/am9/i" }
+  - name: am9pro-kodi
+    match: { device_id: "REPLACE-WITH-DEVICE-ID-FROM-THE-LOG" }
     av1: true
 
 network:
