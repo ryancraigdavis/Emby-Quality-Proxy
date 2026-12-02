@@ -1,31 +1,19 @@
-# Merge into the existing Caddyfile. Replace emby.example.com, POLICY_ADDR and EMBY_LAN_IP.
-# POLICY_ADDR is 127.0.0.1:8080 when Caddy runs on the host, or policy:8080 on a shared Docker network.
-
-{
-	servers {
-		timeouts {
-			read_header 10s
-			idle 2m
-		}
-	}
-}
+# Replaces the Emby site block in the existing Caddyfile.
+# Replace emby.example.com and NAS_LAN_IP with your hostname and the NAS address.
+# Only PlaybackInfo calls go through the policy app; video, images and websockets go straight to Emby.
 
 emby.example.com {
-	header -Server
-	header Strict-Transport-Security "max-age=31536000"
+	@playbackinfo path_regexp (?i)^/(emby/)?items/[^/]+/playbackinfo$
 
-	@admin path_regexp admin (?i)^(/emby)?/(System/(Configuration|Logs|Restart|Shutdown)|Plugins|Packages|ScheduledTasks|Auth/Keys|Startup|Users/[^/]+/Policy)
-	respond @admin 403
-
-	# First healthy upstream wins: the policy proxy normally, Emby directly if it is down.
-	reverse_proxy POLICY_ADDR EMBY_LAN_IP:8096 {
+	# First healthy upstream wins: the policy app normally, Emby itself if the app is down.
+	reverse_proxy @playbackinfo NAS_LAN_IP:8080 NAS_LAN_IP:8096 {
 		lb_policy first
 		lb_try_duration 3s
 		health_uri /emby/System/Ping
 		health_interval 5s
 		health_timeout 3s
 		fail_duration 10s
-		header_up X-Real-IP {remote_host}
-		flush_interval -1
 	}
+
+	reverse_proxy NAS_LAN_IP:8096
 }

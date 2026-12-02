@@ -1,0 +1,17 @@
+# TrueNAS SCALE custom app: Apps > Discover Apps > Install via YAML.
+# Needs /mnt/main_storage/emby-quality-proxy/policy.yaml (copy deploy/policy.example.yaml).
+services:
+  policy:
+    image: ghcr.io/ryancraigdavis/emby-quality-proxy:latest
+    pull_policy: always
+    user: "568:568"
+    volumes:
+      - /mnt/main_storage/emby-quality-proxy/policy.yaml:/etc/policy/policy.yaml:ro
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "/policy-proxy", "-healthcheck", "http://127.0.0.1:9090/healthz"]
+      interval: 10s
+      timeout: 4s
+      retries: 3
+    restart: unless-stopped

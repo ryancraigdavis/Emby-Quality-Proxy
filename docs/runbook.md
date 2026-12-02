@@ -1,6 +1,70 @@
 # Runbook
 
-## Build and test
+## What it does
+
+Before playing, every Emby player sends a `PlaybackInfo` request listing what it claims it can
+play. Caddy routes only that request through this app. The app edits the claim according to
+`policy.yaml`, so Emby transcodes what the player is not allowed to receive directly:
+
+- `av1: false` removes AV1 from the player's direct-play and transcode-target lists.
+- `max_bit_depth: 10` adds a condition that video above 10-bit must be transcoded.
+
+The app also reads Emby's answer and withdraws direct play if Emby still offers it for blocked
+media. Video, images and websockets never pass through the app.
+
+## Rules
+
+`defaults` apply to every player. Each entry under `players` is an exception: the first entry
+whose `match` fits overrides the fields it sets. See `deploy/policy.example.yaml`.
+
+To allow-list a player, find what it reports on Emby's Devices page (app name and device name),
+or in this app's log (`identity` in each `playbackinfo decision` line), and add an entry.
+Restart the app after editing `policy.yaml`.
+
+`mode: observe` logs what would change without changing anything.
+
+## Deploy on TrueNAS
+
+1. Push to `main`. The `publish` workflow tests the code and pushes
+   `ghcr.io/ryancraigdavis/emby-quality-proxy:latest`.
+2. Put `policy.yaml` (from `deploy/policy.example.yaml`, with `emby.url` set) in
+   `/mnt/main_storage/emby-quality-proxy/`.
+3. Apps > Discover Apps > Install via YAML, paste `deploy/truenas-app.yaml`.
+4. Replace the Emby site block in the Caddyfile with `deploy/Caddyfile.snippet` and reload Caddy.
+
+To update: push, then restart the app in TrueNAS (it pulls `latest` on start).
+
+If the app cannot read `policy.yaml`, the container runs as uid 568 (`apps`): make the file
+readable by that user.
+
+## Players at home
+
+Rules only apply to players that connect through Caddy. On each home device, set the Emby
+server address to the public hostname instead of `NAS_LAN_IP:8096`.
+
+## Checking it works
+
+App log, one line per PlaybackInfo call that the rules touched:
+
+- `request_changes`: what was edited in the player's claim.
+- `response_changes`: direct play withdrawn from Emby's answer.
+- `unenforced` (level WARN): blocked media that Emby still offers directly and the app could
+  not prevent. This happens when a player sends no `DeviceProfile`.
+
+In Emby's dashboard the session shows as transcoding with reason "video codec not supported",
+"video bit depth not supported" or, for players that claim every codec, "video resolution not
+supported" (the AV1 block is expressed as an impossible resolution limit).
+
+## If the app is down
+
+Caddy sends PlaybackInfo straight to Emby within about half a second, so playback behaves as it
+did before the app existed. Traffic returns to the app about 15 seconds after it comes back.
+
+## Rollback
+
+Restore the single `reverse_proxy` line in the Emby site block and reload Caddy, or stop the app.
+
+## Development
 
 ```bash
 make test     # unit tests (runs Go in Docker if no local toolchain)
@@ -8,69 +72,5 @@ make vet
 make image    # builds emby-policy-proxy:local
 ```
 
-## Deploy (Phase 0: pass-through and capture)
-
-1. Copy `deploy/policy.example.yaml` to `deploy/policy.yaml` and set `emby.url`.
-2. Set `network.trusted_proxies` to the address Caddy connects from:
-   - Caddy on the NAS host, proxy port published on `127.0.0.1:8080`: the Docker bridge gateway
-     of the compose network (`docker network inspect deploy_default`).
-   - Caddy in Docker on a shared network: Caddy's container subnet.
-   Check it by looking at `client_ip` in the proxy log. If it shows a Docker address instead of
-   the visitor's public address, the peer is not in `trusted_proxies`.
-3. Create `deploy/.env` with `POLICY_LAN_BIND=<NAS LAN IP>` so the test listener (8081) and admin
-   port (9090) are reachable from the LAN. Leave `POLICY_PROXY_BIND` at `127.0.0.1` unless Caddy
-   runs on another machine.
-4. `docker compose -f deploy/docker-compose.yml up -d --build`
-5. Merge `deploy/Caddyfile.snippet` into the existing Caddyfile and reload Caddy.
-
-## Emby settings to check
-
-- Secure connection mode: handled by reverse proxy. External domain and public HTTPS port set.
-- LAN networks: the real LAN CIDRs only. Do not add the Docker bridge subnet.
-- Every user has a password; "allow local login without password" is off.
-- Ports 8096/8920 are not forwarded on the router.
-
-## Capturing fixtures
-
-1. Set `capture.enabled: true` and restart the container.
-2. Play something on each client. Each PlaybackInfo call writes one JSON file under
-   `/var/lib/policy/captures/<client>/` in the `policy_state` volume.
-3. Copy the useful ones into `fixtures/<client>/<scenario>.json`.
-
-Tokens, cookies and client addresses are redacted. Media file paths and item names inside
-`MediaSources` are not: review a capture before committing it.
-
-At home, add `http://<NAS LAN IP>:8081` as a second server address in a client to exercise the
-proxy without going through the WAN. That listener never trusts forwarding headers.
-
-`scripts/fetch-openapi.sh http://EMBY_LAN_IP:8096` saves the server's API description to
-`fixtures/openapi.json`.
-
-## Phase 0 acceptance
-
-Verified locally against a mock upstream with real Caddy:
-
-- [x] Spoofed `X-Forwarded-For` / `X-Real-IP` from a client is overwritten with the real peer.
-- [x] Admin paths return 403 through Caddy; `/System/Info/Public` stays open.
-- [x] Stopping the proxy container: Caddy serves the next request from Emby directly (about
-      0.5 s for the first request), and routes back when the proxy returns.
-- [x] PlaybackInfo is captured with no token in the file; traffic is byte-identical.
-- [x] Range requests, unbuffered streaming and WebSocket upgrades pass through (unit tests).
-- [x] Container healthcheck reports healthy.
-
-To verify on the real server:
-
-- [ ] Every client in `docs/compat-matrix.md` plays, seeks and resumes remotely.
-- [ ] Emby's dashboard shows the visitor's public IP and treats the session as remote.
-- [ ] Same result while the proxy container is stopped (Caddy fallback path).
-- [ ] `/emby/System/Ping` answers 200 through both upstreams (Caddy health check).
-- [ ] 4K remux throughput through the proxy on LAN is at least 100 Mbps.
-- [ ] `curl -H 'X-Forwarded-For: 192.168.1.5' https://<host>/emby/System/Info/Public` from outside
-      is logged by Emby with the real public IP.
-- [ ] Fixtures exist for at least 5 client types and `fixtures/openapi.json` is saved.
-
-## Rollback
-
-1. Fastest: in the Caddyfile, change `reverse_proxy POLICY_ADDR EMBY_LAN_IP:8096` to
-   `reverse_proxy EMBY_LAN_IP:8096` and reload Caddy.
-2. `docker compose -f deploy/docker-compose.yml stop policy`: Caddy fails over to Emby by itself.
+Behaviour was checked against a local `emby/embyserver:4.10.2.0` with generated H.264, HEVC
+10-bit, HEVC 12-bit and AV1 clips. Re-check after an Emby upgrade.

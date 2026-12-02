@@ -1,23 +1,33 @@
 version: 1
 
-listen:
-  proxy: ":8080"   # Caddy forwards WAN traffic here
-  test: ":8081"    # LAN-only listener for testing from home; remove to disable
-  admin: ":9090"   # LAN-only: /healthz
+# observe: log what would change, change nothing. enforce: apply it.
+mode: enforce
 
 emby:
-  url: http://192.168.1.10:8096
+  url: http://NAS_LAN_IP:8096
+
+# What every player gets unless an entry under "players" says otherwise.
+defaults:
+  av1: false          # AV1 is always transcoded
+  max_bit_depth: 10   # anything above 10-bit is transcoded; 0 means no limit
+
+# Exceptions. The first entry whose match fits wins; it overrides only the fields it sets.
+# Match on client, device_name, device_id or user_id. A plain string must equal the whole
+# value (ignoring case); /text/ is a regular expression, /text/i ignores case.
+# The values each player reports are on Emby's Devices page and in this app's log.
+players:
+  - name: am9pro
+    match: { device_name: "/am9/i" }
+    av1: true
 
 network:
-  # Peers allowed to supply X-Forwarded-For. Must cover the address Caddy connects from:
-  # the Docker bridge gateway if Caddy runs on the host, or Caddy's container subnet.
+  # Peers allowed to supply X-Forwarded-For: the address Caddy connects from.
   trusted_proxies:
     - 172.16.0.0/12
 
+# Saves each PlaybackInfo request and response as JSON. Needs a writable dir; off by default.
 capture:
   enabled: false
-  dir: /var/lib/policy/captures
-  max_body_bytes: 5242880
 
 logging:
-  level: info      # debug also logs HLS segments and non-media requests
+  level: info

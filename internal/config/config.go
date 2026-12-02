@@ -15,12 +15,15 @@ import (
 const defaultMaxBodyBytes = 5 << 20
 
 type Config struct {
-	Version int     `yaml:"version"`
-	Listen  Listen  `yaml:"listen"`
-	Emby    Emby    `yaml:"emby"`
-	Network Network `yaml:"network"`
-	Capture Capture `yaml:"capture"`
-	Logging Logging `yaml:"logging"`
+	Version  int      `yaml:"version"`
+	Mode     string   `yaml:"mode"`
+	Listen   Listen   `yaml:"listen"`
+	Emby     Emby     `yaml:"emby"`
+	Network  Network  `yaml:"network"`
+	Defaults Limits   `yaml:"defaults"`
+	Players  []Player `yaml:"players"`
+	Capture  Capture  `yaml:"capture"`
+	Logging  Logging  `yaml:"logging"`
 }
 
 type Listen struct {
@@ -64,6 +67,7 @@ func Load(path string) (Config, error) {
 
 func defaults() Config {
 	return Config{
+		Mode:    ModeObserve,
 		Listen:  Listen{Proxy: ":8080", Admin: ":9090"},
 		Capture: Capture{MaxBodyBytes: defaultMaxBodyBytes},
 		Logging: Logging{Level: "info"},
@@ -73,7 +77,8 @@ func defaults() Config {
 func (c Config) validate() error {
 	_, urlErr := c.Emby.Upstream()
 	_, levelErr := c.Logging.SlogLevel()
-	return errors.Join(c.checkVersion(), urlErr, levelErr, c.Capture.validate())
+	return errors.Join(c.checkVersion(), validateMode(c.Mode), urlErr, levelErr, c.Capture.validate(),
+		c.Defaults.validate("defaults"), validatePlayers(c.Players))
 }
 
 func (c Config) checkVersion() error {
