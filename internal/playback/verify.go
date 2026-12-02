@@ -102,3 +102,8 @@ func findSource(response map[string]any, id string) map[string]any {
 func DecodeObject(data []byte) (map[string]any, bool) {
 	return decodeObject(data)
 }
+
+// EncodeObject writes a JSON object back out, returning fallback if that fails.
+func EncodeObject(obj map[string]any, fallback []byte) []byte {
+	return encodeObject(obj, fallback)
+}

@@ -46,16 +46,28 @@ type Handler struct {
 	Logger  *slog.Logger
 	Now     func() time.Time
 	cache   cache
+	swaps   registry
 }
 
 func (h *Handler) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !isFileFetch(r) {
-			next.ServeHTTP(w, r)
+		if isFileFetch(r) {
+			h.intercept(w, r, next)
 			return
 		}
-		h.intercept(w, r, next)
+		h.observe(r)
+		next.ServeHTTP(w, r)
 	})
+}
+
+// observe handles the requests that follow a swap: fetching the transcode and reporting on it.
+func (h *Handler) observe(r *http.Request) {
+	if isSegmentFetch(r) {
+		h.noteUse(r)
+	}
+	if isPlayReport(r) {
+		h.correctReport(r)
+	}
 }
 
 func isFileFetch(r *http.Request) bool {
@@ -92,10 +104,34 @@ func (h *Handler) verdict(r *http.Request, next http.Handler, id identify.Identi
 	location := ""
 	if reason != "" && transcodingURL != "" {
 		location = embyPrefix(r.URL.Path) + transcodingURL
+		h.remember(r, id, decision, transcodingURL)
 	}
 	h.cache.put(key, location, h.Now())
 	h.log(r, id, decision, reason, location)
 	return location
+}
+
+// remember registers the swap so later stream fetches and play reports can be tied to it.
+func (h *Handler) remember(r *http.Request, id identify.Identity, decision policy.Decision, transcodingURL string) {
+	if !h.Enforce {
+		return
+	}
+	h.swaps.add(swap{
+		transcodeSession: sessionOf(transcodingURL),
+		playerSession:    query.Get(r.URL.Query(), "PlaySessionId"),
+		deviceID:         id.DeviceID,
+		item:             streams.ItemID(r.URL.Path),
+		player:           decision.Player,
+		expires:          h.Now().Add(blockedTTL),
+	}, h.Now())
+}
+
+func sessionOf(transcodingURL string) string {
+	u, err := url.Parse(transcodingURL)
+	if err != nil {
+		return ""
+	}
+	return query.Get(u.Query(), "PlaySessionId")
 }
 
 func cacheKey(r *http.Request, id identify.Identity) string {

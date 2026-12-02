@@ -21,7 +21,17 @@ For these the app works differently, and the player must use the app as its serv
 When such a player requests a file, the app asks Emby about it on the player's behalf. If the
 video is blocked for that player, the app answers with a redirect to an HLS transcode that Emby
 prepares (H.264 video, the default audio track, text subtitles as WebVTT). Other files are sent
-as usual. The log line is `file request decision`.
+as usual.
+
+Log lines to look for:
+
+- `file request decision`: the app checked a file request; `substituted` says whether it swapped.
+- `substituted stream in use`: the player fetched video from the swapped-in transcode. This is
+  the proof that the swap is what is playing.
+
+These players tell Emby they are playing the file directly. Once a swapped stream is in use,
+the app corrects their play reports on the way through, so Emby's dashboard shows the session
+as transcoding and stops the transcode when playback ends.
 
 What a substituted stream keeps and loses:
 
