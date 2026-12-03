@@ -27,6 +27,7 @@ type Identity struct {
 	DeviceID      string `json:"device_id"`
 	UserID        string `json:"user_id"`
 	TokenHash     string `json:"token_hash"`
+	UserAgent     string `json:"user_agent"`
 }
 
 type source func(key string) string
@@ -45,6 +46,7 @@ func FromRequest(r *http.Request) Identity {
 		UserID:        Sanitize(first(auth("userid"), qs("UserId"))),
 		TokenHash: hashToken(first(auth("token"), head("X-Emby-Token"), head("X-MediaBrowser-Token"),
 			qs("X-Emby-Token"), qs("api_key"))),
+		UserAgent: Sanitize(r.Header.Get("User-Agent")),
 	}
 }
 
@@ -56,6 +58,7 @@ func (i Identity) LogValue() slog.Value {
 		slog.String("device_id", i.DeviceID),
 		slog.String("user_id", i.UserID),
 		slog.String("token_hash", i.TokenHash),
+		slog.String("user_agent", i.UserAgent),
 	)
 }
 

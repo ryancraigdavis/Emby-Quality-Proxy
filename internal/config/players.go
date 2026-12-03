@@ -9,14 +9,20 @@ import (
 const (
 	ModeObserve = "observe"
 	ModeEnforce = "enforce"
+
+	// DeliveryHLS redirects a blocked file request to an HLS playlist: seekable, but the
+	// player must be able to follow a playlist. DeliveryStream sends one continuous stream.
+	DeliveryHLS    = "hls"
+	DeliveryStream = "stream"
 )
 
 var regexLiteral = regexp.MustCompile(`^/(.*)/(i?)$`)
 
 // Limits says what a player may play directly. A nil field means "not set here".
 type Limits struct {
-	AV1         *bool `yaml:"av1"`
-	MaxBitDepth *int  `yaml:"max_bit_depth"`
+	AV1         *bool   `yaml:"av1"`
+	MaxBitDepth *int    `yaml:"max_bit_depth"`
+	Delivery    *string `yaml:"delivery"`
 }
 
 type Player struct {
@@ -31,6 +37,7 @@ type Match struct {
 	DeviceName *Pattern `yaml:"device_name"`
 	DeviceID   *Pattern `yaml:"device_id"`
 	UserID     *Pattern `yaml:"user_id"`
+	UserAgent  *Pattern `yaml:"user_agent"`
 }
 
 // Pattern is either /regex/ (add a trailing i to ignore case) or a plain string,
@@ -64,7 +71,7 @@ func (p *Pattern) Matches(value string) bool {
 }
 
 func (m Match) patterns() []*Pattern {
-	return []*Pattern{m.Client, m.DeviceName, m.DeviceID, m.UserID}
+	return []*Pattern{m.Client, m.DeviceName, m.DeviceID, m.UserID, m.UserAgent}
 }
 
 func (m Match) empty() bool {
@@ -80,6 +87,9 @@ func (l Limits) validate(where string) error {
 	if l.MaxBitDepth != nil && *l.MaxBitDepth != 0 && *l.MaxBitDepth < 8 {
 		return fmt.Errorf("%s.max_bit_depth: want 0 (no limit) or at least 8, got %d", where, *l.MaxBitDepth)
 	}
+	if l.Delivery != nil && *l.Delivery != DeliveryHLS && *l.Delivery != DeliveryStream {
+		return fmt.Errorf("%s.delivery: want %s or %s, got %q", where, DeliveryHLS, DeliveryStream, *l.Delivery)
+	}
 	return nil
 }
 
@@ -90,7 +100,7 @@ func (p Player) validate(index int) error {
 		errs = append(errs, fmt.Errorf("%s.name: required", where))
 	}
 	if p.Match.empty() {
-		errs = append(errs, fmt.Errorf("%s.match: needs at least one of client, device_name, device_id, user_id", where))
+		errs = append(errs, fmt.Errorf("%s.match: needs at least one of client, device_name, device_id, user_id, user_agent", where))
 	}
 	return errors.Join(append(errs, p.Limits.validate(where))...)
 }

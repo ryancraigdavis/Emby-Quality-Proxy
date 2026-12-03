@@ -24,6 +24,9 @@ import (
 
 const shutdownGrace = 10 * time.Second
 
+// version is the git commit the image was built from, set at build time.
+var version = "dev"
+
 func main() {
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -50,6 +53,7 @@ func run(args []string) error {
 
 func serve(cfg config.Config) error {
 	logger := newLogger(cfg)
+	logger.Info("starting", "version", version, "mode", cfg.Mode)
 	servers, err := buildServers(cfg, logger)
 	if err != nil {
 		return err

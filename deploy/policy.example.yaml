@@ -15,7 +15,12 @@ defaults:
 # Match on client, device_name, device_id or user_id. A plain string must equal the whole
 # value (ignoring case); /text/ is a regular expression, /text/i ignores case.
 # The values each player reports are on Emby's Devices page and in this app's log.
-# Kodi and other players that fetch files directly only send a device id: match on device_id.
+# Kodi and other players that fetch files directly only send a device id and a user agent:
+# match those on device_id or user_agent.
+#
+# Players that fetch files directly get a blocked file replaced by a transcode. "delivery"
+# sets how: hls (a playlist: seekable, text subtitles) or stream (one continuous MKV: no
+# seeking, no subtitles). Left unset, Kodi gets stream and everything else gets hls.
 players:
   - name: am9pro-kodi
     match: { device_id: "REPLACE-WITH-DEVICE-ID-FROM-THE-LOG" }

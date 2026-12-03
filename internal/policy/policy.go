@@ -9,9 +9,11 @@ import (
 const DefaultPlayer = "default"
 
 // Capabilities is what a player may receive untranscoded. MaxBitDepth 0 means no limit.
+// Delivery is how a blocked file is replaced; "" means choose by the kind of player.
 type Capabilities struct {
 	AV1         bool
 	MaxBitDepth int
+	Delivery    string
 }
 
 func (c Capabilities) Unrestricted() bool {
@@ -52,12 +54,16 @@ func apply(base Capabilities, limits config.Limits) Capabilities {
 	if limits.MaxBitDepth != nil {
 		base.MaxBitDepth = *limits.MaxBitDepth
 	}
+	if limits.Delivery != nil {
+		base.Delivery = *limits.Delivery
+	}
 	return base
 }
 
 func matches(m config.Match, id identify.Identity) bool {
 	return matchField(m.Client, id.Client) && matchField(m.DeviceName, id.DeviceName) &&
-		matchField(m.DeviceID, id.DeviceID) && matchField(m.UserID, id.UserID)
+		matchField(m.DeviceID, id.DeviceID) && matchField(m.UserID, id.UserID) &&
+		matchField(m.UserAgent, id.UserAgent)
 }
 
 func matchField(p *config.Pattern, value string) bool {

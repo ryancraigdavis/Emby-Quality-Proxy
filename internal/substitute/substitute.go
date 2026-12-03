@@ -22,20 +22,6 @@ import (
 
 const maxAnswerBytes = 5 << 20
 
-// transcodeOnly is the capability list sent to Emby for the player: no direct video play,
-// HLS with H.264, common audio copied, text subtitles offered in the playlist.
-var transcodeOnly = map[string]any{
-	"DeviceProfile": map[string]any{
-		"MaxStreamingBitrate": 120000000,
-		"DirectPlayProfiles":  []any{map[string]any{"Type": "Audio"}},
-		"TranscodingProfiles": []any{map[string]any{
-			"Container": "ts", "Type": "Video", "VideoCodec": "h264", "AudioCodec": "aac,ac3,eac3,mp3",
-			"Protocol": "hls", "Context": "Streaming", "ManifestSubtitles": "vtt",
-		}},
-		"SubtitleProfiles": []any{map[string]any{"Format": "vtt", "Method": "Hls"}},
-	},
-}
-
 // passedOn are the query keys copied from the file request to the PlaybackInfo call.
 var passedOn = []string{"api_key", "X-Emby-Token", "X-Emby-Client", "X-Emby-Device-Id", "X-Emby-Device-Name",
 	"X-Emby-Client-Version", "DeviceId", "MediaSourceId"}
@@ -62,7 +48,7 @@ func (h *Handler) Middleware(next http.Handler) http.Handler {
 
 // observe handles the requests that follow a swap: fetching the transcode and reporting on it.
 func (h *Handler) observe(r *http.Request) {
-	if isSegmentFetch(r) {
+	if isVideoFetch(r) {
 		h.noteUse(r)
 	}
 	if isPlayReport(r) {
@@ -97,7 +83,8 @@ func (h *Handler) verdict(r *http.Request, next http.Handler, id identify.Identi
 	if v, ok := h.cache.get(key, h.Now()); ok {
 		return v.location
 	}
-	reason, transcodingURL, ok := h.askEmby(r, next, decision.Capabilities)
+	delivery := deliveryFor(decision.Capabilities, id)
+	reason, transcodingURL, ok := h.askEmby(r, next, decision.Capabilities, delivery)
 	if !ok {
 		return ""
 	}
@@ -107,7 +94,7 @@ func (h *Handler) verdict(r *http.Request, next http.Handler, id identify.Identi
 		h.remember(r, id, decision, transcodingURL)
 	}
 	h.cache.put(key, location, h.Now())
-	h.log(r, id, decision, reason, location)
+	h.log(r, id, decision, reason, location, delivery)
 	return location
 }
 
@@ -142,9 +129,9 @@ func cacheKey(r *http.Request, id identify.Identity) string {
 
 // askEmby makes a PlaybackInfo call as the player and reads the media's codec and bit depth
 // from the answer. ok is false when Emby's answer cannot be used; the file is then sent as is.
-func (h *Handler) askEmby(r *http.Request, next http.Handler, caps policy.Capabilities) (reason, transcodingURL string, ok bool) {
+func (h *Handler) askEmby(r *http.Request, next http.Handler, caps policy.Capabilities, delivery string) (reason, transcodingURL string, ok bool) {
 	answer := &recorder{header: http.Header{}}
-	next.ServeHTTP(answer, playbackInfoRequest(r))
+	next.ServeHTTP(answer, playbackInfoRequest(r, delivery))
 	response, parsed := playback.DecodeObject(answer.body.Bytes())
 	if answer.status != http.StatusOK || !parsed {
 		h.Logger.Warn("file request not checked: PlaybackInfo failed", "path", r.URL.Path, "status", answer.status)
@@ -154,8 +141,8 @@ func (h *Handler) askEmby(r *http.Request, next http.Handler, caps policy.Capabi
 	return reason, transcodingURL, true
 }
 
-func playbackInfoRequest(r *http.Request) *http.Request {
-	body, _ := json.Marshal(transcodeOnly)
+func playbackInfoRequest(r *http.Request, delivery string) *http.Request {
+	body, _ := json.Marshal(profileFor(delivery))
 	req := r.Clone(r.Context())
 	req.Method = http.MethodPost
 	req.URL = &url.URL{Path: "/emby/Items/" + streams.ItemID(r.URL.Path) + "/PlaybackInfo", RawQuery: playbackInfoQuery(r.URL.Query())}
@@ -186,13 +173,14 @@ func embyPrefix(path string) string {
 	return ""
 }
 
-func (h *Handler) log(r *http.Request, id identify.Identity, decision policy.Decision, reason, location string) {
+func (h *Handler) log(r *http.Request, id identify.Identity, decision policy.Decision, reason, location, delivery string) {
 	h.Logger.LogAttrs(r.Context(), slog.LevelInfo, "file request decision",
 		slog.String("player", decision.Player),
 		slog.String("item", streams.ItemID(r.URL.Path)),
 		slog.String("blocked_for", reason),
 		slog.Bool("substituted", location != "" && h.Enforce),
 		slog.Bool("enforced", h.Enforce),
+		slog.String("delivery", delivery),
 		slog.String("transcode", identify.RedactText(location)),
 		slog.Any("identity", id),
 	)

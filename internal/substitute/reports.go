@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"emby-policy-proxy/internal/identify"
 	"emby-policy-proxy/internal/playback"
@@ -23,10 +24,12 @@ func isPlayReport(r *http.Request) bool {
 	return r.Method == http.MethodPost && playReport.MatchString(streams.Normalize(r.URL.Path))
 }
 
-// isSegmentFetch is true for video chunks only: loading a playlist does not prove the player
-// went on to play the transcode.
-func isSegmentFetch(r *http.Request) bool {
-	return streams.Classify(r.URL.Path, r.URL.Query()) == streams.KindSegment
+// isVideoFetch is true when the player fetches transcoded video: an HLS chunk or a continuous
+// transcode stream. Loading a playlist does not count, since it proves nothing about playback.
+func isVideoFetch(r *http.Request) bool {
+	kind := streams.Classify(r.URL.Path, r.URL.Query())
+	playlist := strings.HasSuffix(streams.Normalize(r.URL.Path), ".m3u8")
+	return kind == streams.KindSegment || (kind == streams.KindTranscode && !playlist)
 }
 
 // noteUse logs the first time a player actually fetches video from a swapped-in transcode.

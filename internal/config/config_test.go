@@ -115,6 +115,7 @@ func TestLoadRejects(t *testing.T) {
 		{"player-without-match", base + "players:\n  - name: tv\n    av1: true\n", "players[0].match"},
 		{"player-bad-regex", base + "players:\n  - name: tv\n    match: {client: \"/(/\"}\n", "pattern"},
 		{"player-unknown-match-key", base + "players:\n  - name: tv\n    match: {device: x}\n", "device"},
+		{"bad-delivery", base + "defaults:\n  delivery: carrier-pigeon\n", "defaults.delivery"},
 		{"bit-depth-too-low", base + "defaults:\n  max_bit_depth: 4\n", "defaults.max_bit_depth"},
 		{"trusted-proxy-not-cidr", "version: 1\nemby:\n  url: http://emby:8096\nnetwork:\n  trusted_proxies: [172.20.0.2]\n", "172.20.0.2"},
 	}

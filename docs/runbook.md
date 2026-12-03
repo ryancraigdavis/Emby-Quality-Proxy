@@ -19,9 +19,18 @@ For these the app works differently, and the player must use the app as its serv
 (`http://NAS_LAN_IP:8768`), not the public hostname, so that its file requests reach the app.
 
 When such a player requests a file, the app asks Emby about it on the player's behalf. If the
-video is blocked for that player, the app answers with a redirect to an HLS transcode that Emby
-prepares (H.264 video, the default audio track, text subtitles as WebVTT). Other files are sent
-as usual.
+video is blocked for that player, the app answers with a redirect to a transcode that Emby
+prepares. Other files are sent as usual. The transcode comes in one of two forms:
+
+| `delivery` | What the player gets | Seeking | Subtitles | Used for |
+|---|---|---|---|---|
+| `hls` | A playlist of H.264 chunks | Yes | Text subtitles, as WebVTT | Everything except Kodi |
+| `stream` | One continuous H.264 MKV | No | None | Kodi |
+
+Kodi opens the address as a single file and does not follow a playlist, so it gets `stream`.
+The choice is automatic (by the request's user agent) and can be set per player with
+`delivery:` in `policy.yaml`. Both forms carry only the default audio track, converted if
+needed, and report the film's duration.
 
 Log lines to look for:
 
@@ -33,14 +42,8 @@ These players tell Emby they are playing the file directly. Once a swapped strea
 the app corrects their play reports on the way through, so Emby's dashboard shows the session
 as transcoding and stops the transcode when playback ends.
 
-What a substituted stream keeps and loses:
-
-- Kept (checked with ffmpeg as the player): duration, seeking, the default audio track, text
-  subtitles.
-- Lost (checked): every audio track except the default one.
-- Expected to be lost (not checked): image-based subtitles (PGS, VobSub) and chapters.
-
-File requests carry only a device id, so allow-list these players with `device_id`. The id is
+Kodi's file requests carry only a device id and a user agent, so allow-list Kodi boxes with
+`device_id`. The id is
 in the `identity` part of the log line.
 
 ## Rules
